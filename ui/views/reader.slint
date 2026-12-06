@@ -1,0 +1,235 @@
+// ui/views/reader.slint
+import { Palette } from "../palette.slint";
+import { Button, ListView, ScrollView } from "std-widgets.slint";
+
+export struct ReaderCommentItem {
+    username: string,
+    full_name: string,
+    avatar: image,
+    text: string,
+    date: string,
+    depth: int,
+}
+
+export struct ChapterBlockUi {
+    text: string,
+    image: image,
+    is-image: bool,
+    is-bold: bool,
+    is-italic: bool,
+    is-heading: bool,
+}
+
+component ReaderScrollView inherits ScrollView {
+    in property <int> reset-token: 0;
+    changed reset-token => {
+        self.content-x = 0px;
+        self.content-y = 0px;
+    }
+}
+
+export component ReaderView inherits Rectangle {
+    background: Palette.bg-color;
+
+    in property <string> story-title: "";
+    in property <string> chapter-title: "";
+    in property <int> current-chapter-index: 0;
+    in property <int> total-chapters: 0;
+    in property <string> chapter-id: "";
+    in property <[ChapterBlockUi]> reader-blocks: [];
+    in property <int> scroll-reset-token: 0;
+    in property <int> font-size: 16;
+    in property <string> font-family: "sans-serif";
+    in property <string> theme: "theme-light";
+    in property <[ReaderCommentItem]> comments: [];
+    in property <bool> comments-loading: false;
+    in property <string> comments-error: "";
+    in-out property <bool> show-comments: false;
+
+    callback close-requested();
+    callback prev-chapter-requested();
+    callback next-chapter-requested();
+    callback comments-requested(string);
+    callback author-clicked(string);
+    callback reader-prefs-changed(int, string, string);
+
+
+    VerticalLayout {
+        padding: 0px;
+        spacing: 0px;
+
+        Rectangle {
+            height: 54px;
+            background: Palette.card-bg;
+            border-width: 1px;
+            border-color: Palette.border-color;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 10px;
+                alignment: space-between;
+
+                Button {
+                    text: "Volver";
+                    clicked => {
+                        root.close-requested();
+                    }
+                }
+
+                Text {
+                    text: root.story-title != "" ? root.story-title : "Lector Web";
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: Palette.text-color;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+
+                if root.total-chapters > 0 : Text {
+                    text: (root.current-chapter-index + 1) + " / " + root.total-chapters;
+                    font-size: 12px;
+                    color: Palette.text-color;
+                    vertical-alignment: center;
+                }
+
+                Button {
+                    text: root.show-comments ? "Ocultar comentarios" : "Comentarios";
+                    clicked => {
+                        root.show-comments = !root.show-comments;
+                        if root.show-comments { root.comments-requested(root.chapter-id); }
+                    }
+                }
+            }
+        }
+
+        if !root.show-comments : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 6px;
+            Rectangle {
+                height: 42px;
+                background: Palette.card-bg;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Text { text: "Tamaño " + root.font-size; color: Palette.text-color; vertical-alignment: center; }
+                    Button { text: "A−"; clicked => { root.reader-prefs-changed(root.font-size - 1, root.font-family, root.theme); } }
+                    Button { text: "A+"; clicked => { root.reader-prefs-changed(root.font-size + 1, root.font-family, root.theme); } }
+                    Button { text: "Fuente: " + root.font-family; clicked => {
+                        root.reader-prefs-changed(root.font-size, root.font-family == "sans-serif" ? "serif" : (root.font-family == "serif" ? "monospace" : "sans-serif"), root.theme);
+                    } }
+                    Button { text: "Tema: " + root.theme; clicked => {
+                        root.reader-prefs-changed(root.font-size, root.font-family, root.theme == "theme-light" ? "theme-sepia" : (root.theme == "theme-sepia" ? "theme-dark" : "theme-light"));
+                    } }
+                }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                background: root.theme == "theme-dark" ? #121212 : (root.theme == "theme-sepia" ? #f4ecd8 : #ffffff);
+                ReaderScrollView {
+                    width: 100%;
+                    height: 100%;
+                    content-width: self.width;
+                    reset-token: root.scroll-reset-token;
+                    VerticalLayout {
+                        width: 100%;
+                        padding: 24px;
+                        spacing: 14px;
+                        for block in root.reader-blocks : Rectangle {
+                            width: 100%;
+                            if block.is-image && block.image.width > 0 : Image {
+                                width: 100%;
+                                height: min(500px, self.width * block.image.height / max(1, block.image.width));
+                                source: block.image;
+                                image-fit: contain;
+                            }
+                            if !block.is-image : Text {
+                                width: 100%;
+                                text: block.text;
+                                color: root.theme == "theme-dark" ? #e0e0e0 : (root.theme == "theme-sepia" ? #5b4636 : #202020);
+                                font-size: (block.is-heading ? root.font-size + 6 : root.font-size) * 1px;
+                                font-family: root.font-family;
+                                font-weight: block.is-bold || block.is-heading ? 700 : 400;
+                                font-italic: block.is-italic;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.show-comments : VerticalLayout {
+            vertical-stretch: 1;
+            padding: 18px;
+            spacing: 10px;
+            Text { text: "Comentarios del capítulo"; color: Palette.text-color; font-size: 18px; font-weight: 700; }
+            if root.comments-loading : Text { text: "Cargando comentarios…"; color: Palette.text-color; }
+            if root.comments-error != "" : Text { text: root.comments-error; color: Palette.error-color; wrap: word-wrap; }
+            if !root.comments-loading && root.comments-error == "" && root.comments.length == 0 : Text { text: "Este capítulo aún no tiene comentarios."; color: Palette.text-color; }
+            if !root.comments-loading && root.comments-error == "" : ListView {
+                vertical-stretch: 1;
+                for comment in root.comments : Rectangle {
+                    height: 112px;
+                    border-radius: 8px;
+                    background: Palette.card-bg;
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 10px;
+                        Rectangle {
+                            width: 38px; height: 38px; border-radius: 19px; clip: true; background: Palette.bg-color;
+                            if comment.avatar.width > 0 : Image { width: 100%; height: 100%; source: comment.avatar; image-fit: cover; }
+                        }
+                        VerticalLayout {
+                            vertical-stretch: 1;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Button {
+                                    text: (comment.depth > 0 ? "↳ " : "") + comment.full_name;
+                                    enabled: comment.username != "";
+                                    clicked => { root.author-clicked(comment.username); }
+                                }
+                                Text { text: comment.date; color: Palette.text-color; font-size: 10px; vertical-alignment: center; }
+                            }
+                            Text { text: comment.text; color: Palette.text-color; font-size: 12px; wrap: word-wrap; vertical-stretch: 1; }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.total-chapters > 1 : Rectangle {
+            height: 54px;
+            background: Palette.card-bg;
+            border-width: 1px;
+            border-color: Palette.border-color;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+                alignment: space-between;
+
+                Button {
+                    text: "Anterior";
+                    enabled: root.current-chapter-index > 0;
+                    clicked => {
+                        root.prev-chapter-requested();
+                    }
+                }
+
+                Button {
+                    text: "Siguiente";
+                    primary: true;
+                    enabled: root.current-chapter-index + 1 < root.total-chapters;
+                    clicked => {
+                        root.next-chapter-requested();
+                    }
+                }
+            }
+        }
+    }
+}
