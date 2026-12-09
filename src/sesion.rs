@@ -7,6 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use wp_mini::WattpadClient;
 
+#[cfg(target_os = "windows")]
+pub(crate) const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
+#[cfg(not(target_os = "windows"))]
 pub(crate) const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
 
 #[derive(Debug, Clone)]
